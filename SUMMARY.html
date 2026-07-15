@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Architecture & Design Summary</title>
+    <style>
+        body { font-family: sans-serif; line-height: 1.6; max-width: 800px; margin: 40px auto; padding: 0 20px; color: #333; }
+        h1, h2 { color: #111; }
+        code { background: #f4f4f4; padding: 2px 4px; border-radius: 4px; }
+        .spec-box { border-left: 4px solid #0066cc; background: #f0f7ff; padding: 15px; margin: 20px 0; }
+    </style>
+</head>
+<body>
+    <h1>Real-Time Streaming Protocol Architecture</h1>
+    
+    <h2>Design Overview</h2>
+    <p>The solution addresses packet loss, duplicate generation, reordering, and network jitter through a tight combination of <strong>In-band Forward Error Correction (FEC)</strong> and a <strong>Jitter Buffering Playout Loop</strong>.</p>
+    
+    <div class="spec-box">
+        <strong>Bandwidth Efficiency Optimization:</strong> By enclosing the current frame payload (160 bytes) and the immediate precursor frame payload (160 bytes) behind a single 4-byte sequence identifier, the total wire footprint equals 324 bytes per packet. Compared to the baseline 164 bytes, this operates at exactly <strong>1.975x overhead</strong>, staying inside the 2.0x constraint.
+    </div>
+
+    <h2>System-Level Execution Pipeline</h2>
+    <ul>
+        <li><strong>Sender Node:</strong> Operates completely synchronously with the incoming source harness to avoid memory bloat. It caches the previous payload window into an internal registers array, zero-allocating buffers inside hot path loops.</li>
+        <li><strong>Receiver Node:</strong> Implements a decoupled multi-threaded processing ring. The main thread handles kernel socket reads immediately, updating sequence positions out-of-order and filtering duplicates natively.</li>
+        <li><strong>Timing Architecture:</strong> A secondary scheduling thread coordinates high-resolution precise timing wakeups via <code>usleep</code> clocks targeted relative to <code>T0 + DELAY_MS + (i * 20ms)</code> to guarantee jitter-free audio playout deadlines.</li>
+    </ul>
+</body>
+</html>

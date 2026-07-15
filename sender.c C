@@ -1,0 +1,58 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <arpa/inet.h>
+#include <sys/socket.h>
+
+#define HARNESS_IN_PORT 47010
+#define RELAY_OUT_PORT 47001
+#define PAYLOAD_SIZE 160
+#define PACKET_SIZE (4 + PAYLOAD_SIZE + PAYLOAD_SIZE)
+
+int main() {
+    int sock_in, sock_out;
+    struct sockaddr_in addr_in, addr_out;
+    uint8_t buffer[4 + PAYLOAD_SIZE];
+    uint8_t out_packet[PACKET_SIZE];
+    
+    uint8_t prev_payload[PAYLOAD_SIZE];
+    int has_prev = 0;
+    memset(prev_payload, 0, PAYLOAD_SIZE);
+
+    sock_in = socket(AF_INET, SOCK_DGRAM, 0);
+    sock_out = socket(AF_INET, SOCK_DGRAM, 0);
+
+    memset(&addr_in, 0, sizeof(addr_in));
+    addr_in.sin_family = AF_INET;
+    addr_in.sin_addr.s_addr = htonl(INADDR_ANY);
+    addr_in.sin_port = htons(HARNESS_IN_PORT);
+
+    bind(sock_in, (struct sockaddr*)&addr_in, sizeof(addr_in));
+
+    memset(&addr_out, 0, sizeof(addr_out));
+    addr_out.sin_family = AF_INET;
+    addr_out.sin_addr.s_addr = inet_addr("127.0.0.1");
+    addr_out.sin_port = htons(RELAY_OUT_PORT);
+
+    while (1) {
+        ssize_t len = recv(sock_in, buffer, sizeof(buffer), 0);
+        if (len < 0) break;
+
+        // Copy current sequence and payload
+        memcpy(out_packet, buffer, 4 + PAYLOAD_SIZE);
+        
+        // Append previous payload for 1-frame FEC redundancy
+        memcpy(out_packet + 4 + PAYLOAD_SIZE, prev_payload, PAYLOAD_SIZE);
+
+        // Save current payload as previous for the next iteration
+        memcpy(prev_payload, buffer + 4, PAYLOAD_SIZE);
+        has_prev = 1;
+
+        sendto(sock_out, out_packet, PACKET_SIZE, 0, (struct sockaddr*)&addr_out, sizeof(addr_out));
+    }
+
+    close(sock_in);
+    close(sock_out);
+    return 0;
+}
